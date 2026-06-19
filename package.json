@@ -1,0 +1,48 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yamljs';
+import path from 'path';
+
+import { checkDbConnection } from './config/db';
+import initiativesRouter from './routes/initiatives.routes';
+import { errorHandler } from './middleware/errorHandler';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 4000;
+
+// ── Middleware ───────────────────────────────────────────────
+app.use(cors({ origin: process.env.FRONTEND_URL || '*' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+// ── API docs ─────────────────────────────────────────────────
+try {
+  const swaggerDoc = YAML.load(path.join(__dirname, '../../docs/openapi.yaml'));
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerDoc));
+} catch {
+  console.warn('⚠️  openapi.yaml не найден — /api/docs недоступен');
+}
+
+// ── Routes ───────────────────────────────────────────────────
+app.use('/api/initiatives', initiativesRouter);
+
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }));
+
+// ── Error handler ────────────────────────────────────────────
+app.use(errorHandler);
+
+// ── Start ────────────────────────────────────────────────────
+checkDbConnection()
+  .then(() => {
+    app.listen(PORT, () => console.log(`🚀 Server running on http://localhost:${PORT}`));
+  })
+  .catch(err => {
+    console.error('❌ DB connection failed:', err);
+    process.exit(1);
+  });
+
+export default app;
